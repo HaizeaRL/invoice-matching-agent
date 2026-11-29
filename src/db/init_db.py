@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from sqlite3 import OperationalError
 
 # set schema file and db file paths
 DB_FOLDER_PATH = Path(__file__).resolve().parent 
@@ -36,7 +37,7 @@ def create_database(db_path, schema_path):
         conn = connect_to_database(db_path) 
         conn.executescript(schema_sql)
         print("database created")
-    except Exception as exc:
+    except OperationalError as exc:
         print(exc) 
         # if connection is open, close and remove ddbb
         if conn is not None:
