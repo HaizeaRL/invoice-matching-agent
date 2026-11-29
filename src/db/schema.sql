@@ -30,3 +30,27 @@ CREATE TABLE order_line(
 	PRIMARY KEY (order_id, line_no),
 	UNIQUE (order_id, product_id) 
 );
+
+CREATE TABLE invoice(
+	id INTEGER PRIMARY KEY,
+	file_path TEXT NOT NULL UNIQUE,
+    file_hash TEXT NOT NULL,
+	reception_date TEXT NOT NULL
+	);
+
+CREATE TABLE invoice_decision(
+    invoice_id INTEGER PRIMARY KEY REFERENCES invoice(id),
+    subsidiary_id INTEGER REFERENCES subsidiary(id),
+    status TEXT NOT NULL CHECK (status IN ('matched', 'no_match', 'error')),
+    reason TEXT
+);
+
+CREATE TABLE invoice_match(
+    invoice_id INTEGER NOT NULL REFERENCES invoice_decision(invoice_id),
+    order_id INTEGER NOT NULL,
+    line_no INTEGER NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price TEXT NOT NULL,
+    PRIMARY KEY (invoice_id, order_id, line_no),
+    FOREIGN KEY (order_id, line_no) REFERENCES order_line(order_id, line_no)
+);
