@@ -1,0 +1,5 @@
+samples:
+  file_path: data_dir
+  seed: 123
+  n_orders: 50 # trick orders outs
+  tricks_activated: false
