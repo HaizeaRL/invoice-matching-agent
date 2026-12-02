@@ -4,6 +4,15 @@ import yaml
 from faker import Faker
 from db.init_db import create_database, connect_to_database
 
+def iterate_dict(data, path=None):
+    if path is None:
+        path = []
+
+    if isinstance(data, dict):
+        for key, value in data.items():
+            yield from iterate_dict(value, path + [key])
+    else:
+        yield path, data
 
 # set schema file and db file paths
 PROJECT_PATH = Path(__file__).resolve().parents[1] 
@@ -23,6 +32,16 @@ def create_subsidiaries(fake, conn):
     ]
     conn.executemany(sql, rows)
     conn.commit()
+
+def create_products(conn, products):
+    sql = "INSERT INTO product (sku, description, ref_price) VALUES (?, ?, ?)"
+
+    rows = [(f"{sku_prefix}-{str(size).replace(".","_")}", f"{size}mm {value["description_ref"]} product", price)
+                for sku_prefix, value in products.items()
+                for size, price in value["sizes"].items()]
+    conn.executemany(sql, rows)
+    conn.commit()
+    
 
 
 # main
@@ -44,7 +63,12 @@ if __name__ == "__main__":
 
             # insert subsidiary data
             create_subsidiaries(fake, conn)
-            
+
+            # insert product data
+            create_products(conn, y["products"])
+                        
+
+
         except yaml.YAMLError as exc:
             print(exc)
             raise

@@ -3,3 +3,24 @@ samples:
   seed: 123
   n_orders: 50 # trick orders outs
   tricks_activated: false
+
+products:
+  SCR-L:
+    description_ref: length
+    sizes:
+      60: "3.50"
+      150: "7.00"
+      600: "18.00"
+      6000: "85.00"
+  SCR-D:
+    description_ref: diameter
+    sizes:
+      6: "3.50"
+      8: "4.50"
+      8.8: "5.00"
+      10: "6.00"
+      20: "15.00"
+      150: "120.00"
+      200: "220.00"
+
+
