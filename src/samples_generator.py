@@ -3,55 +3,70 @@ from pathlib import Path
 import yaml
 from faker import Faker
 from db.init_db import create_database, connect_to_database
+import random
 
-def iterate_dict(data, path=None):
-    if path is None:
-        path = []
-
-    if isinstance(data, dict):
-        for key, value in data.items():
-            yield from iterate_dict(value, path + [key])
-    else:
-        yield path, data
 
 # set schema file and db file paths
-PROJECT_PATH = Path(__file__).resolve().parents[1] 
+PROJECT_PATH = Path(__file__).resolve().parents[1]
 DB_FOLDER_PATH = PROJECT_PATH / "src" / "db" / "schema.sql"
 DATA_PATH = PROJECT_PATH / "data"
 DATABASE_PATH = DATA_PATH / "database.db"
 
+
 def create_subsidiaries(fake, conn):
- 
-    countries =  ["North", "South", "East"]
+
+    countries = ["North", "South", "East"]
     filial = fake.company()
 
     sql = "INSERT INTO subsidiary (id, nif, name) VALUES (?, ?, ?)"
     rows = [
-       (idx,  fake.cif(), f"{filial} ({country})",)
+        (idx, fake.cif(), f"{filial} ({country})")
         for idx, country in enumerate(countries, start=1)
     ]
     conn.executemany(sql, rows)
     conn.commit()
 
+    # return (id, name) built from the inserted rows
+    return [(idx, name) for idx, _, name in rows]
+
+
 def create_products(conn, products):
     sql = "INSERT INTO product (sku, description, ref_price) VALUES (?, ?, ?)"
 
-    rows = [(f"{sku_prefix}-{str(size).replace(".","_")}", f"{size}mm {value["description_ref"]} product", price)
-                for sku_prefix, value in products.items()
-                for size, price in value["sizes"].items()]
+    rows = [(f"{sku_prefix}-{str(size).replace('.', '_')}", f"{size}mm {value['description_ref']} product", price)
+            for sku_prefix, value in products.items()
+            for size, price in value["sizes"].items()]
     conn.executemany(sql, rows)
     conn.commit()
-    
+
+    # return (sku, price) for order lines
+    return [(sku, price) for sku, _, price in rows]
+
+
+def create_purchase_order(conn, r, fake, subsidiaries, n_orders):
+
+    sql = "INSERT INTO purchase_order (id, po_number, subsidiary_id, provider, order_date) VALUES (?, ?, ?, ?, ?)"
+
+    rows = []
+    for order_id in range(1, n_orders + 1):
+        subsidiary_id, _ = r.choice(subsidiaries)
+        order_date = fake.date_between(start_date="-1y", end_date="today")
+        provider = fake.company()
+        po_number = f"PO-{order_date.year}-{order_id:05d}"
+        rows.append((order_id, po_number, subsidiary_id, provider, order_date.isoformat()))
+
+    conn.executemany(sql, rows)
+    conn.commit()
 
 
 # main
 if __name__ == "__main__":
-    with open(PROJECT_PATH / "config.yaml", encoding ="utf-8") as stream:
+    with open(PROJECT_PATH / "config.yaml", encoding="utf-8") as stream:
         conn = None
         try:
 
             # open yaml
-            y  = yaml.safe_load(stream)
+            y = yaml.safe_load(stream)
 
             # create and connect to database
             create_database(DATABASE_PATH, DB_FOLDER_PATH)
@@ -61,13 +76,17 @@ if __name__ == "__main__":
             fake = Faker("es_ES")
             fake.seed_instance(y["samples"]["seed"])
 
+            # obtain random
+            r = random.Random(y["samples"]["seed"])
+
             # insert subsidiary data
-            create_subsidiaries(fake, conn)
+            subsidiaries = create_subsidiaries(fake, conn)
 
             # insert product data
-            create_products(conn, y["products"])
-                        
+            products = create_products(conn, y["products"])
 
+            # insert purchase_order
+            create_purchase_order(conn, r, fake, subsidiaries, y["samples"]["n_orders"])
 
         except yaml.YAMLError as exc:
             print(exc)
@@ -83,5 +102,3 @@ if __name__ == "__main__":
         finally:
             if conn is not None:
                 conn.close()
-        
-

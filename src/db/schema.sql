@@ -24,7 +24,6 @@ CREATE TABLE order_line(
 	order_id INTEGER NOT NULL REFERENCES purchase_order(id),
 	line_no INTEGER NOT NULL,
 	product_id TEXT NOT NULL REFERENCES product(sku),
-	description TEXT NOT NULL,
 	quantity INTEGER NOT NULL,
 	unit_price TEXT NOT NULL,
 	PRIMARY KEY (order_id, line_no),

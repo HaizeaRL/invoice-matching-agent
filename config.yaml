@@ -1,7 +1,7 @@
 samples:
   file_path: data_dir
   seed: 123
-  n_orders: 50 # trick orders outs
+  n_orders: 10 # trick orders outs
   tricks_activated: false
 
 products:

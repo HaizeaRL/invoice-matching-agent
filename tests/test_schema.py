@@ -30,8 +30,8 @@ def insert_order_line(conn):
     insert_purchase_order(conn)                 # subsidiary + purchase_order
     insert_product(conn)
     conn.execute("""
-        INSERT INTO order_line (order_id, line_no, product_id, description, quantity, unit_price)
-        VALUES (1, 1, '1234', 'DESCRIPTION', 22, '13.15')
+        INSERT INTO order_line (order_id, line_no, product_id, quantity, unit_price)
+        VALUES (1, 1, '1234', 22, '13.15')
     """)
 
 def insert_invoice(conn):
@@ -100,12 +100,7 @@ def test_invalid_subsidary_purchase_order(conn):
 
 # VALID ORDER LINE INSERT (need purchase order and product data)
 def test_valid_order_line_insert(conn):
-    insert_purchase_order(conn)                 # subsidiary + purchase_order
-    insert_product(conn)
-    conn.execute("""
-        INSERT INTO order_line (order_id, line_no, product_id, description, quantity, unit_price)
-        VALUES (1, 1, '1234', 'DESCRIPTION', 22, '13.15')
-    """)
+    insert_order_line(conn)
     assert count_rows(conn, "order_line") == 1
     
 # VALID INVOICE DATA INSERTION
