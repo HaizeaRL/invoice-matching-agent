@@ -43,21 +43,45 @@ def create_products(conn, products):
     return [(sku, price) for sku, _, price in rows]
 
 
-def create_purchase_order(conn, r, fake, subsidiaries, n_orders):
+def create_purchase_order(conn, r, fake, subsidiaries, y):
 
     sql = "INSERT INTO purchase_order (id, po_number, subsidiary_id, provider, order_date) VALUES (?, ?, ?, ?, ?)"
 
     rows = []
-    for order_id in range(1, n_orders + 1):
+    providers= get_providers(fake, y["samples"]["n_providers"])
+    for order_id in range(1, y["samples"]["n_orders"] + 1):
         subsidiary_id, _ = r.choice(subsidiaries)
         order_date = fake.date_between(start_date="-1y", end_date="today")
-        provider = fake.company()
+        provider = r.choice(providers)
         po_number = f"PO-{order_date.year}-{order_id:05d}"
         rows.append((order_id, po_number, subsidiary_id, provider, order_date.isoformat()))
 
     conn.executemany(sql, rows)
     conn.commit()
 
+    # return po_numbers to relate in order lines
+    return [order_id for order_id, *_ in rows]
+
+def get_providers(fake, n_providers ):
+    return [fake.company()  for _ in range(n_providers)]
+
+def create_order_lines (conn,r,y):
+
+    sql = "INSERT INTO order_line (order_id, line_no, product_id, quantity, unit_price) VALUES (?, ?, ?, ?, ?)"
+
+    rows = []
+    for purchase in purchase_orders:
+        lines = r.randint(y["samples"]["lines"][0], y["samples"]["lines"][1])
+        product = r.sample(products, lines)
+        for idx,prod in enumerate(product, start=1):
+            rows.append((purchase, idx, prod[0], r.choice(y["samples"]["quantities"]), prod[1]))
+
+    # execute query and commit
+    conn.executemany(sql, rows)
+    conn.commit()
+
+    # close connection
+    conn.close()
 
 # main
 if __name__ == "__main__":
@@ -86,7 +110,14 @@ if __name__ == "__main__":
             products = create_products(conn, y["products"])
 
             # insert purchase_order
-            create_purchase_order(conn, r, fake, subsidiaries, y["samples"]["n_orders"])
+            purchase_orders = create_purchase_order(conn, r, fake, subsidiaries, y)
+
+            # insert purchase_order_lines 
+            create_order_lines(conn,r,y)
+
+            
+
+                
 
         except yaml.YAMLError as exc:
             print(exc)
