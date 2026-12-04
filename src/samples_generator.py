@@ -26,8 +26,7 @@ def create_subsidiaries(fake, conn):
     conn.executemany(sql, rows)
     conn.commit()
 
-    # return (id, name) built from the inserted rows
-    return [(idx, name) for idx, _, name in rows]
+    return rows
 
 
 def create_products(conn, products):
@@ -39,8 +38,7 @@ def create_products(conn, products):
     conn.executemany(sql, rows)
     conn.commit()
 
-    # return (sku, price) for order lines
-    return [(sku, price) for sku, _, price in rows]
+    return rows
 
 
 def create_purchase_order(conn, r, fake, subsidiaries, y):
@@ -50,22 +48,21 @@ def create_purchase_order(conn, r, fake, subsidiaries, y):
     rows = []
     providers= get_providers(fake, y["samples"]["n_providers"])
     for order_id in range(1, y["samples"]["n_orders"] + 1):
-        subsidiary_id, _ = r.choice(subsidiaries)
+        subsidiary= r.choice(subsidiaries)
         order_date = fake.date_between(start_date="-1y", end_date="today")
         provider = r.choice(providers)
         po_number = f"PO-{order_date.year}-{order_id:05d}"
-        rows.append((order_id, po_number, subsidiary_id, provider, order_date.isoformat()))
+        rows.append((order_id, po_number, subsidiary[0], provider, order_date.isoformat()))
 
     conn.executemany(sql, rows)
     conn.commit()
 
-    # return po_numbers to relate in order lines
-    return [order_id for order_id, *_ in rows]
+    return rows
 
 def get_providers(fake, n_providers ):
     return [fake.company()  for _ in range(n_providers)]
 
-def create_order_lines (conn,r,y):
+def create_order_lines (conn,r,y, products, purchase_orders):
 
     sql = "INSERT INTO order_line (order_id, line_no, product_id, quantity, unit_price) VALUES (?, ?, ?, ?, ?)"
 
@@ -74,14 +71,13 @@ def create_order_lines (conn,r,y):
         lines = r.randint(y["samples"]["lines"][0], y["samples"]["lines"][1])
         product = r.sample(products, lines)
         for idx,prod in enumerate(product, start=1):
-            rows.append((purchase, idx, prod[0], r.choice(y["samples"]["quantities"]), prod[1]))
+            rows.append((purchase[0], idx, prod[0], r.choice(y["samples"]["quantities"]), prod[2]))
 
     # execute query and commit
     conn.executemany(sql, rows)
     conn.commit()
 
-    # close connection
-    conn.close()
+    return rows
 
 # main
 if __name__ == "__main__":
@@ -113,7 +109,7 @@ if __name__ == "__main__":
             purchase_orders = create_purchase_order(conn, r, fake, subsidiaries, y)
 
             # insert purchase_order_lines 
-            create_order_lines(conn,r,y)
+            orders_lines = create_order_lines(conn,r,y, products, purchase_orders)
 
             
 

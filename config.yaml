@@ -1,7 +1,7 @@
 samples:
   file_path: data_dir
   seed: 123
-  n_orders: 10 # trick orders outs
+  n_orders: 50 # trick orders outs
   n_providers : 5
   lines: [1, 4]
   quantities: [50, 100, 250, 500, 1000]
@@ -27,4 +27,11 @@ products:
       150: "120.00"
       200: "220.00"
 
-
+invoices:
+  p_po_number: 0.5                # 50 % of invoices has po_number
+  subsidiary_format:              # weights of each element
+    name: 1
+    nif: 1
+    both: 1
+  product_format:
+    sku_desc: 1
