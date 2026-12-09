@@ -35,3 +35,4 @@ invoices:
     both: 1
   product_format:
     sku_desc: 1
+    desc: 1

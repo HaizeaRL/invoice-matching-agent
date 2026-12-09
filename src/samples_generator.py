@@ -7,6 +7,7 @@ import random
 from datetime import date
 from collections import defaultdict
 from decimal import Decimal
+import hashlib
 
 
 # set schema file and db file paths
@@ -155,6 +156,53 @@ def build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id):
         },
     }
 
+
+def render_invoice_md(invoice):
+    lines = []
+
+    # TITLE
+    lines.append(f"# INVOICE {invoice['invoice_number']}")
+    lines.append("")
+
+    # ISSUER & DESTINATION
+    lines.append("| ISSUER | BILL TO |")
+    lines.append("|---|---|")
+    lines.append(f"| {invoice['issuer']} | {invoice['recipient']} |")
+    lines.append("")
+
+    # DATE & ORDER NUMBER
+    if invoice["po_number"]:
+        lines.append("| DATE | ORDER REF. |")
+        lines.append("|---|---|")
+        lines.append(f"| {invoice['date']} | {invoice['po_number']} |")
+    else:
+        lines.append("| DATE |")
+        lines.append("|---|")
+        lines.append(f"| {invoice['date']} |")
+    lines.append("")
+
+    # ORDER LINES
+    lines.append("| PRODUCT | QUANTITY | UNIT PRICE | AMOUNT |")
+    lines.append("|---|---|---|---|")
+    for product_text, quantity, unit_price, amount in invoice["lines"]:
+        lines.append(f"| {product_text} | {quantity} | {unit_price} | {amount} |")
+
+    # TOTAL (same 4 columns)
+    lines.append(f"| | | TOTAL | {invoice['total']} |")
+
+    return "\n".join(lines) + "\n"
+
+def create_invoice_files(invoice_folder, data_path, invoices):
+    for invoice in invoices:
+        # create markdown text and write file
+        md_text = render_invoice_md(invoice)
+        md_path = invoice_folder / f"{invoice['invoice_number']}.md"
+        md_path.write_text(md_text, encoding="utf-8")
+
+        # store file data in the invoice itself (for DB insert and GT)
+        invoice["file_path"] = md_path.relative_to(data_path).as_posix()
+        invoice["file_hash"] = hashlib.sha256(md_text.encode("utf-8")).hexdigest()
+
 # main
 if __name__ == "__main__":
     with open(PROJECT_PATH / "config.yaml", encoding="utf-8") as stream:
@@ -199,7 +247,17 @@ if __name__ == "__main__":
             invoices = []
             for idx, order in enumerate(purchase_orders, start=1):
                 invoices.append(build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id))
-                       
+
+           
+            # create invoices folder if not exist
+            invoice_folder = DATA_PATH / "invoices"
+            invoice_folder.mkdir(parents=True, exist_ok=True)
+
+            # get invoice files data
+            create_invoice_files(invoice_folder, DATA_PATH, invoices)
+            
+
+
         except yaml.YAMLError as exc:
             print(exc)
             raise
