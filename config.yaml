@@ -1,6 +1,7 @@
 samples:
   file_path: data_dir
   seed: 123
+  reference_date: 2026-12-01    # fixed "today" for reproducible dates
   n_orders: 50 # trick orders outs
   n_providers : 5
   lines: [1, 4]
@@ -36,3 +37,4 @@ invoices:
   product_format:
     sku_desc: 1
     desc: 1
+  max_reception_delay_days: 7
