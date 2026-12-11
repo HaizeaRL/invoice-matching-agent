@@ -36,7 +36,6 @@ def create_database(db_path, schema_path):
         # create bbdd with foreign keys ativate
         conn = connect_to_database(db_path) 
         conn.executescript(schema_sql)
-        print("database created")
     except OperationalError as exc:
         print(exc) 
         # if connection is open, close and remove ddbb

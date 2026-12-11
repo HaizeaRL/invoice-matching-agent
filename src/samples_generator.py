@@ -1,22 +1,18 @@
 import sqlite3
-from pathlib import Path
+import json
+import logging
+import random
+from datetime import date, timedelta
+from collections import defaultdict,Counter
+from decimal import Decimal
 import yaml
 from faker import Faker
 from db.init_db import create_database, connect_to_database
-import random
-from datetime import date, timedelta
-from collections import defaultdict
-from decimal import Decimal
-import hashlib
-import json
+from config import PROJECT_PATH, SCHEMA_PATH, DATA_PATH, DATABASE_PATH, setup_logging
 
 
-# set schema file and db file paths
-PROJECT_PATH = Path(__file__).resolve().parents[1]
-DB_FOLDER_PATH = PROJECT_PATH / "src" / "db" / "schema.sql"
-DATA_PATH = PROJECT_PATH / "data"
-DATABASE_PATH = DATA_PATH / "database.db"
-
+# load logger
+logger = logging.getLogger(__name__)
 
 def create_subsidiaries(fake, conn):
 
@@ -275,9 +271,15 @@ def save_invoice_gt(data_path, y , invoices, lines_by_order_id):
 
     with open(eval_folder / "ground_truth.json", "w", encoding="utf-8") as f:
         f.write(json.dumps(out,  indent=2))
+    return eval_folder / "ground_truth.json"
 
 # main
 if __name__ == "__main__":
+
+    setup_logging(PROJECT_PATH)
+   
+    logger.info("INIT")
+    start_time = time.perf_counter()
     with open(PROJECT_PATH / "config.yaml", encoding="utf-8") as stream:
         conn = None
         try:
@@ -285,31 +287,46 @@ if __name__ == "__main__":
             # open yaml
             y = yaml.safe_load(stream)
 
-            # fixed reference date (YAML unquoted date -> datetime.date)
+            # Get config data
             ref_date = y["samples"]["reference_date"]
+            seed = y["samples"]["seed"]
 
             # create and connect to database
-            create_database(DATABASE_PATH, DB_FOLDER_PATH)
+            create_database(DATABASE_PATH, SCHEMA_PATH)
             conn = connect_to_database(DATABASE_PATH)
+            logger.info("Database created at %s", DATABASE_PATH.relative_to(PROJECT_PATH))
 
             # obtain faker
             fake = Faker("es_ES")
-            fake.seed_instance(y["samples"]["seed"])
+            fake.seed_instance(seed)
 
             # obtain random
-            r = random.Random(y["samples"]["seed"])
+            r = random.Random(seed)
+
+            # summary configuration
+            config_summary = {
+                "seed": seed,
+                "reference_date": ref_date.isoformat(),
+                "n_orders": y["samples"]["n_orders"],
+                "n_providers": y["samples"]["n_providers"],
+                "tricks_activated": y["samples"]["tricks_activated"]
+            }
+            logger.info("Dataset created with config: %s", config_summary)
 
             # insert subsidiary data
             subsidiaries = create_subsidiaries(fake, conn)
+            logger.info("%s subsidiaries added", len(subsidiaries))
 
             # insert product data
             products = create_products(conn, y["products"])
+            logger.info("%s products added", len(products))
 
             # insert purchase_order
             purchase_orders = create_purchase_order(conn, r, fake, subsidiaries, y, ref_date)
 
             # insert purchase_order_lines
             orders_lines = create_order_lines(conn, r, y, products, purchase_orders)
+            logger.info("%s purchase orders and %s order lines added", len(purchase_orders), len(orders_lines))
 
             # prepare dictionaries for invoices
             subs_by_id = {sub_id: (nif, name) for sub_id, nif, name in subsidiaries}
@@ -323,21 +340,34 @@ if __name__ == "__main__":
             for idx, order in enumerate(purchase_orders, start=1):
                 invoices.append(build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id, ref_date))
 
-           
             # create invoice files (adds file_path and file_hash to each invoice)
             create_invoice_files(DATA_PATH, invoices)
 
+            # summary variants
+            variants_summary = {
+                key: dict(Counter(inv["variants"][key] for inv in invoices))
+                for key in ("po_number", "subsidiary", "product")
+            }
+            invoice_folder = DATA_PATH / "invoices"
+            logger.info("%s invoice files created in: %s with variants: %s",
+                        len(invoices), invoice_folder.relative_to(PROJECT_PATH), variants_summary)
+
             # save invoice reception
             save_invoice_reception(conn, r, y, invoices, ref_date)
+            logger.info("%s invoice receipt saved in database",len(invoices))
 
-            # save invoice gt for eval  
-            save_invoice_gt(DATA_PATH, y , invoices, lines_by_order_id)
+            # save invoice gt for eval
+            gt_path = save_invoice_gt(DATA_PATH, y, invoices, lines_by_order_id)
+            logger.info("Ground truth for %s invoices saved in %s",
+                        len(invoices), gt_path.relative_to(PROJECT_PATH))
 
-        except yaml.YAMLError as exc:
-            print(exc)
+            end_time = time.perf_counter()
+            logger.info("EXECUTION TIME: %.2f seconds. END.", (end_time - start_time))
+        except yaml.YAMLError:
+            logger.exception("Invalid config.yaml")
             raise
-        except sqlite3.Error as exc:
-            print(exc)
+        except sqlite3.Error:
+            logger.exception("Database error, removing database file")
             # if connection is open, close and remove ddbb
             if conn is not None:
                 conn.close()
