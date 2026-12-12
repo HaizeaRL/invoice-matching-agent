@@ -7,6 +7,13 @@ SCHEMA_PATH = PROJECT_PATH / "src" / "db" / "schema.sql"
 DATA_PATH = PROJECT_PATH / "data"
 DATABASE_PATH = DATA_PATH / "database.db"
 
+paths = {
+        "project_path": PROJECT_PATH,
+        "schema_path": SCHEMA_PATH,
+        "data_path": DATA_PATH,
+        "database_path": DATABASE_PATH
+    }
+
 def setup_logging(project_path, level=logging.INFO):
 
     # Logger loading
