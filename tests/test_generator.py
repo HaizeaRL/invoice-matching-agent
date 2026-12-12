@@ -1,28 +1,33 @@
+import pytest
 import hashlib
 import copy
 from config import paths
-from samples_generator import run_generator
 from db.init_db import connect_to_database
+from samples_generator import run_generator, get_dataset_name, build_dataset_paths
 
 
 # --- helpers: paths constructor ---
-def run_in (tmp_dir, y):
+def run_in(tmp_dir, y):
 
-    # create new paths
-    test_paths = {
+    # base paths in tmp (same structure as config.paths)
+    base_paths = {
         "project_path": tmp_dir,
         "data_path": tmp_dir / "data",
-        "database_path":  tmp_dir / "data" / "database.db",
+        "database_path": tmp_dir / "data" / "database.db",
         "schema_path": paths["schema_path"]
     }
 
+    # dataset paths: same function as main -> data/<dataset>/
+    dataset_paths = build_dataset_paths(base_paths, get_dataset_name(y))
+
     # create data
-    run_generator(y, test_paths)
+    run_generator(y, dataset_paths)
 
-    return compute_hashes(test_paths["data_path"])
+    return dataset_paths
 
-def get_database_hash(data_path):
-    conn = connect_to_database(data_path / "database.db")
+
+def get_database_hash(dataset_paths):
+    conn = connect_to_database(dataset_paths["database_path"])
     try:
         dump = "\n".join(conn.iterdump())
     finally:
@@ -31,47 +36,55 @@ def get_database_hash(data_path):
 
 
     
-def compute_hashes(data_path):    
+def compute_hashes(dataset_paths):    
         
     # database data
-    db_hash = get_database_hash(data_path)
+    db_hash = get_database_hash(dataset_paths)
 
     # invoice files 
     invoices_hashes = []
-    for filename in sorted((data_path / "invoices").glob("*.md")):
+    for filename in sorted((dataset_paths["data_path"] / "invoices").glob("*.md")):
         invoices_hashes.append(hashlib.sha256(filename.read_bytes()).hexdigest())
 
 
     # gt file
-    gt_file_path = data_path / "eval" / "ground_truth.json"
+    gt_file_path = dataset_paths["data_path"] / "eval" / "ground_truth.json"
     gt_hash = hashlib.sha256(gt_file_path.read_bytes()).hexdigest()
 
     return {"db": db_hash, "invoices": invoices_hashes, "gt": gt_hash}
 
 
-    
-
 # SAME SEED - SAME DATA TEST (reproducibily)
-def test_generator_is_reproducible(tmp_path, config):
+@pytest.mark.parametrize("variants_enabled", [False, True])
+def test_generator_is_reproducible(tmp_path, config, variants_enabled):
 
-    first = run_in(tmp_path / "run1", config)
-    second = run_in(tmp_path / "run2", config)
+    # config with the corresponding parameterized value
+    y = copy.deepcopy(config)
+    y["invoices"]["variants_enabled"] = variants_enabled
+
+    first = compute_hashes(run_in(tmp_path / "run1", y))
+    second = compute_hashes(run_in(tmp_path / "run2", y))
 
     # same? could be without any result
     assert first == second
     # count invoices files
-    assert len(first["invoices"]) == config["samples"]["n_orders"]
+    assert len(first["invoices"]) == y["samples"]["n_orders"]
 
 # WITH DIFF SEED - DIFFERENT DATA TEST 
-def test_generator_different_seed(tmp_path, config):
+@pytest.mark.parametrize("variants_enabled", [False, True])
+def test_generator_different_seed(tmp_path, config, variants_enabled):
 
-    first = run_in(tmp_path / "run1", config)
+    # config with the corresponding parameterized value
+    y = copy.deepcopy(config)
+    y["invoices"]["variants_enabled"] = variants_enabled
+
+    first = compute_hashes(run_in(tmp_path / "run1", y))
 
     # change seed
-    config2 = copy.deepcopy(config)
-    config2["samples"]["seed"] = config["samples"]["seed"] + 1
+    y2 = copy.deepcopy(y)
+    y2["samples"]["seed"] = y["samples"]["seed"] + 1
 
-    other = run_in(tmp_path / "run2", config2)
+    other = compute_hashes(run_in(tmp_path / "other", y2))
 
     # distinct hashes
     assert first["invoices"] != other["invoices"]
