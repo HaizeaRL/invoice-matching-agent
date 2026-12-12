@@ -16,6 +16,27 @@ from config import paths, setup_logging
 # load logger
 logger = logging.getLogger(__name__)
 
+def get_dataset_name(y):
+
+    # base name from yaml + suffix from the flags (no need to rename when a flag changes)
+    mode = "variants" if y["invoices"]["variants_enabled"] else "standard"
+
+    return f"{y["samples"]["dataset_name"]}_{mode}"
+
+
+def build_dataset_paths(paths, dataset_name):
+
+    # one folder per dataset: db + invoices + eval (GT)
+    data_path = paths["data_path"] / dataset_name
+
+    # new dict, base paths are not modified (tests pass tmp_path here)
+    dataset_paths = dict(paths)
+    dataset_paths["data_path"] = data_path
+    dataset_paths["database_path"] = data_path / paths["database_path"].name
+
+    return dataset_paths
+
+
 def create_subsidiaries(fake, conn):
 
     countries = ["North", "South", "East"]
@@ -86,27 +107,31 @@ def create_order_lines(conn, r, y, products, purchase_orders):
     return rows
 
 
-def get_invoice_destination(y, r, subs_by_id, subsidiary_id):
-    sub_formats = y["invoices"]["subsidiary_format"]   # {"name": 1, "nif": 1, "both": 1}
-    recipient_format = r.choices(list(sub_formats.keys()),
-                                 weights=list(sub_formats.values()))[0]
+def get_invoice_destination(y, rv, subs_by_id, subsidiary_id):
+
     nif, name = subs_by_id[subsidiary_id]
-    if recipient_format == "name":
-        destination = name
-    elif recipient_format == "nif":
-        destination = nif
-    else:                       # "both"
-        destination = f"{name} ({nif})"
+
+    # default values (standard mode)
+    destination = f"{name} ({nif})"
+    recipient_format = "both"
+
+    if y["invoices"]["variants_enabled"]:
+
+        sub_formats = y["invoices"]["subsidiary_format"]   # {"name": 1, "nif": 1, "both": 1}
+        recipient_format = rv.choices(list(sub_formats.keys()),
+                                weights=list(sub_formats.values()))[0]
+        if recipient_format == "name":
+            destination = name
+        elif recipient_format == "nif":
+            destination = nif
+        else: # "both"
+            destination = f"{name} ({nif})"
 
     # return text + format drawn (for GT variants)
     return destination, recipient_format
 
 
-def get_order_lines_data(y, r, lines_by_order_id, order_id):
-    prod_formats = y["invoices"]["product_format"]      # {"sku_desc": 1, "desc": 1}
-    product_format = r.choices(list(prod_formats.keys()),
-                               weights=list(prod_formats.values()))[0]
-
+def build_invoice_lines(lines_by_order_id, order_id, product_format):
     invoice_lines = []
     for _, sku, description, quantity, unit_price in lines_by_order_id[order_id]:
         if product_format == "sku_desc":
@@ -115,14 +140,41 @@ def get_order_lines_data(y, r, lines_by_order_id, order_id):
             product_text = description
         amount = Decimal(unit_price) * quantity
         invoice_lines.append((product_text, quantity, unit_price, f"{amount:.2f}"))
+    return invoice_lines
 
+
+def get_order_lines_data(y, r, rv, lines_by_order_id, order_id):
+
+    # default value (standard mode)
+    product_format = "sku_desc"
+
+    if y["invoices"]["variants_enabled"]:
+        prod_formats = y["invoices"]["product_format"]      # {"sku_desc": 1, "desc": 1}
+        product_format = rv.choices(list(prod_formats.keys()),
+                                weights=list(prod_formats.values()))[0]
+
+    # create invoice lines according to product_format
+    invoice_lines = build_invoice_lines(lines_by_order_id, order_id, product_format)
+
+    # shuffle with main rng: same order in both modes
     r.shuffle(invoice_lines)
 
     # return lines + format drawn (for GT variants)
     return invoice_lines, product_format
 
 
-def build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id, ref_date):
+def get_po_visibility(y, rv):
+
+    # default value (standard mode): po_number always shown
+    show_po = True
+
+    if y["invoices"]["variants_enabled"]:
+        show_po = rv.random() < y["invoices"]["p_po_number"]
+
+    return show_po
+
+
+def build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id, ref_date):
     order_id, po_number, subsidiary_id, provider, order_date = order
 
     # invoice date between order date and fixed reference date
@@ -133,16 +185,16 @@ def build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id, re
     invoice_number = f"INV-{invoice_date.year}-{idx:05d}"
 
     # get destination data (text + format)
-    destination, recipient_format = get_invoice_destination(y, r, subs_by_id, subsidiary_id)
+    destination, recipient_format = get_invoice_destination(y, rv, subs_by_id, subsidiary_id)
 
     # get all lines of order with product pattern & amount calculated
-    lines, product_format = get_order_lines_data(y, r, lines_by_order_id, order_id)
+    lines, product_format = get_order_lines_data(y, r, rv, lines_by_order_id, order_id)
 
     # calculate and format total result
     total = sum(Decimal(amount) for _, _, _, amount in lines)
 
     # po_number shown or not in the invoice
-    show_po = r.random() < y["invoices"]["p_po_number"]
+    show_po = get_po_visibility(y, rv)
 
     return {
         "order_id": order_id,                 # for GT
@@ -214,8 +266,6 @@ def create_invoice_files(data_path, invoices):
         invoice["file_path"] = md_path.relative_to(data_path).as_posix()
         invoice["file_hash"] = hashlib.sha256(md_text.encode("utf-8")).hexdigest()
 
-    
-
 
 def save_invoice_reception(conn, r, y, invoices, ref_date):
 
@@ -240,23 +290,28 @@ def save_invoice_reception(conn, r, y, invoices, ref_date):
 
     return rows
 
-def save_invoice_gt(data_path, y , invoices, lines_by_order_id):
 
-    # create foldre to save
+def save_invoice_gt(data_path, y, invoices, lines_by_order_id):
+
+    # create folder to save
     eval_folder = data_path / "eval"
     eval_folder.mkdir(parents=True, exist_ok=True)
 
+    # header: everything needed to know which dataset this GT belongs to
     out = {
+        "dataset_name": get_dataset_name(y),
         "seed": y["samples"]["seed"],
         "reference_date": y["samples"]["reference_date"].isoformat(),
         "n_orders": y["samples"]["n_orders"],
+        "variants_enabled": y["invoices"]["variants_enabled"],
+        "tricks_activated": y["samples"]["tricks_activated"],
         "invoices": []
-    }  
+    }
 
     # complete with invoice data
     for invoice in invoices:
         out["invoices"].append({
-            "invoice_id": invoice["invoice_id"] ,
+            "invoice_id": invoice["invoice_id"],
             "file_path": invoice["file_path"],
             "expected": {
                 "status": "matched",
@@ -272,8 +327,9 @@ def save_invoice_gt(data_path, y , invoices, lines_by_order_id):
         })
 
     with open(eval_folder / "ground_truth.json", "w", encoding="utf-8") as f:
-        f.write(json.dumps(out,  indent=2))
+        f.write(json.dumps(out, indent=2))
     return eval_folder / "ground_truth.json"
+
 
 def run_generator(y, paths):
     conn = None
@@ -292,15 +348,19 @@ def run_generator(y, paths):
         fake = Faker("es_ES")
         fake.seed_instance(seed)
 
-        # obtain random
+        # obtain random: main rng for data, separate rng for invoice variants
+        # (variants on/off does not change orders, line order or reception dates)
         r = random.Random(seed)
+        rv = random.Random(f"{seed}-variants")
 
         # summary configuration
         config_summary = {
+            "dataset_name": get_dataset_name(y),
             "seed": seed,
             "reference_date": ref_date.isoformat(),
             "n_orders": y["samples"]["n_orders"],
             "n_providers": y["samples"]["n_providers"],
+            "variants_enabled": y["invoices"]["variants_enabled"],
             "tricks_activated": y["samples"]["tricks_activated"]
         }
         logger.info("Dataset created with config: %s", config_summary)
@@ -330,7 +390,7 @@ def run_generator(y, paths):
         # build invoice data
         invoices = []
         for idx, order in enumerate(purchase_orders, start=1):
-            invoices.append(build_invoice_data(fake, y, r, idx, order, subs_by_id, lines_by_order_id, ref_date))
+            invoices.append(build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id, ref_date))
 
         # create invoice files (adds file_path and file_hash to each invoice)
         create_invoice_files(paths["data_path"], invoices)
@@ -346,7 +406,7 @@ def run_generator(y, paths):
 
         # save invoice reception
         save_invoice_reception(conn, r, y, invoices, ref_date)
-        logger.info("%s invoice receipt saved in database",len(invoices))
+        logger.info("%s invoice receipt saved in database", len(invoices))
 
         # save invoice gt for eval
         gt_path = save_invoice_gt(paths["data_path"], y, invoices, lines_by_order_id)
@@ -364,28 +424,29 @@ def run_generator(y, paths):
         if conn is not None:
             conn.close()
 
- 
 
 # main
 if __name__ == "__main__":
 
     setup_logging(paths["project_path"])
-   
+
     logger.info("INIT")
     start_time = time.perf_counter()
     with open(paths["project_path"] / "config.yaml", encoding="utf-8") as stream:
-        
+
         try:
             # open yaml
             y = yaml.safe_load(stream)
 
+            # paths of this dataset (one folder per dataset)
+            dataset_paths = build_dataset_paths(paths, get_dataset_name(y))
+
             # create generator
-            run_generator(y, paths)
+            run_generator(y, dataset_paths)
 
             end_time = time.perf_counter()
             logger.info("EXECUTION TIME: %.2f seconds. END.", (end_time - start_time))
-            
+
         except yaml.YAMLError:
             logger.exception("Invalid config.yaml")
             raise
-        

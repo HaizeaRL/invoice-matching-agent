@@ -1,5 +1,5 @@
 samples:
-  file_path: data_dir
+  dataset_name: po_invoices     # base name; folder = data/<dataset_name>_<standard|variants>/
   seed: 123
   reference_date: 2026-12-01    # fixed "today" for reproducible dates
   n_orders: 50 # trick orders outs
@@ -29,12 +29,13 @@ products:
       200: "220.00"
 
 invoices:
-  p_po_number: 0.5                # 50 % of invoices has po_number
-  subsidiary_format:              # weights of each element
+  variants_enabled: true         # false = standard mode (L1): po_number, sku + desc, name + nif
+  p_po_number: 0.5                # 50 % of invoices has po_number (only with variants)
+  subsidiary_format:              # weights of each element (only with variants)
     name: 1
     nif: 1
     both: 1
-  product_format:
+  product_format:                 # only with variants
     sku_desc: 1
     desc: 1
   max_reception_delay_days: 7
