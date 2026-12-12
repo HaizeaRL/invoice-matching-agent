@@ -1,12 +1,10 @@
 import sqlite3
-from pathlib import Path
-from sqlite3 import OperationalError
+import logging
+from config import  paths, setup_logging
 
-# set schema file and db file paths
-DB_FOLDER_PATH = Path(__file__).resolve().parent 
-PROJECT_PATH = Path(__file__).resolve().parents[2]
-DATA_PATH = PROJECT_PATH / "data"
-DATABASE_PATH = DATA_PATH / "database.db"
+# get logger
+logger = logging.getLogger(__name__)
+
 
 def connect_to_database(db_path):    
 
@@ -36,8 +34,9 @@ def create_database(db_path, schema_path):
         # create bbdd with foreign keys ativate
         conn = connect_to_database(db_path) 
         conn.executescript(schema_sql)
-    except OperationalError as exc:
-        print(exc) 
+        
+    except sqlite3.Error:
+        logger.exception("Database error, removing database file")
         # if connection is open, close and remove ddbb
         if conn is not None:
             conn.close()
@@ -50,7 +49,6 @@ def create_database(db_path, schema_path):
 
 # main
 if __name__ == "__main__":
-    create_database(DATABASE_PATH, DB_FOLDER_PATH /"schema.sql")
 
-            
-            
+    setup_logging(paths["project_path"])
+    create_database(paths["database_path"], paths["schema_path"])
