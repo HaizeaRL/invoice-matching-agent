@@ -29,7 +29,7 @@ products:
       200: "220.00"
 
 invoices:
-  variants_enabled: true         # false = standard mode (L1): po_number, sku + desc, name + nif
+  variants_enabled: false         # false = standard mode (L1): po_number, sku + desc, name + nif
   p_po_number: 0.5                # 50 % of invoices has po_number (only with variants)
   subsidiary_format:              # weights of each element (only with variants)
     name: 1
