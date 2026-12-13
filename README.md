@@ -37,37 +37,7 @@ erDiagram
     SUBSIDIARY ||--o{ PURCHASE_ORDER : places
     PURCHASE_ORDER ||--|{ ORDER_LINE : contains
     PRODUCT ||--o{ ORDER_LINE : "ordered in"
-
-    SUBSIDIARY {
-        integer id PK
-        text nif UK
-        text name
-    }
-    PRODUCT {
-        text sku PK
-        text description
-        text ref_price
-    }
-    PURCHASE_ORDER {
-        integer id PK
-        text po_number UK
-        integer subsidiary_id FK
-        text provider
-        text order_date
-    }
-    ORDER_LINE {
-        integer order_id PK, FK
-        integer line_no PK
-        text product_id FK
-        integer quantity
-        text unit_price
-    }
-    INVOICE {
-        integer id PK
-        text file_path UK
-        text file_hash
-        text reception_date
-    }
+    INVOICE
 ```
 
 #### Agent Output
@@ -80,20 +50,6 @@ erDiagram
     SUBSIDIARY |o--o{ INVOICE_DECISION : "detected as recipient"
     INVOICE_DECISION ||--o{ INVOICE_MATCH : "has"
     ORDER_LINE ||--o{ INVOICE_MATCH : "matched in"
-
-    INVOICE_DECISION {
-        integer invoice_id PK, FK
-        integer subsidiary_id FK "nullable"
-        text status "matched | no_match | error"
-        text reason
-    }
-    INVOICE_MATCH {
-        integer invoice_id PK, FK
-        integer order_id PK, FK
-        integer line_no PK, FK
-        integer quantity "> 0"
-        text unit_price
-    }
 ```
 
 The full schema is defined in [`src/db/schema.sql`](src/db/schema.sql).
