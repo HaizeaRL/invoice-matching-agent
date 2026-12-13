@@ -217,35 +217,27 @@ def build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id
 def render_invoice_md(invoice):
     lines = []
 
-    # TITLE
     lines.append(f"# INVOICE {invoice["invoice_number"]}")
     lines.append("")
-
-    # ISSUER & DESTINATION
-    lines.append("| ISSUER | BILL TO |")
-    lines.append("|---|---|")
-    lines.append(f"| {invoice["issuer"]} | {invoice["recipient"]} |")
+    lines.append("---")
     lines.append("")
 
-    # DATE & ORDER NUMBER
+    lines.append(f"**ISSUER:** {invoice["issuer"]}")
+    lines.append(f"**BILL TO:** {invoice["recipient"]}")
+    lines.append("")
+
+    lines.append(f"**DATE:** {invoice["date"]}")
     if invoice["po_number"]:
-        lines.append("| DATE | ORDER REF. |")
-        lines.append("|---|---|")
-        lines.append(f"| {invoice["date"]} | {invoice["po_number"]} |")
-    else:
-        lines.append("| DATE |")
-        lines.append("|---|")
-        lines.append(f"| {invoice["date"]} |")
+        lines.append(f"**ORDER REF.:** {invoice["po_number"]}")
+    lines.append("")
+    lines.append("---")
     lines.append("")
 
-    # ORDER LINES
     lines.append("| PRODUCT | QUANTITY | UNIT PRICE | AMOUNT |")
-    lines.append("|---|---|---|---|")
+    lines.append("|---|---:|---:|---:|")
     for product_text, quantity, unit_price, amount in invoice["lines"]:
         lines.append(f"| {product_text} | {quantity} | {unit_price} | {amount} |")
-
-    # TOTAL (same 4 columns)
-    lines.append(f"| | | TOTAL | {invoice["total"]} |")
+    lines.append(f"| **TOTAL** | | | **{invoice["total"]}** |")
 
     return "\n".join(lines) + "\n"
 
