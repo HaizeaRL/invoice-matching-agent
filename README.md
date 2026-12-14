@@ -233,3 +233,4 @@ As the project evolves, some ideas worth exploring:
 - Abstention scenarios (invoices addressed to other subsidiaries)
 - Multiple invoice templates with different layouts and date formats
 - Cost and latency comparison against a cloud API
+- Parallelize harness with vLLM + GPU
