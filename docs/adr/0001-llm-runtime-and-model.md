@@ -1,9 +1,7 @@
 # ADR 0001 — LLM runtime and model
 
-- **Status:** Proposed. Runtime chosen; model still to be measured.
+- **Status:** Accepted. The model (Qwen 3.5 4B) is a starting point; if the L1 results call for a different one, a new ADR will supersede this part.
 - **Date:** 2026-12-14
-
-## Context
 
 ## Context
 
@@ -42,4 +40,4 @@ If I need it later, the switch is easy (I would only need to change the URL), as
 
 - Hardware limits the model size: on the laptop, models up to ~7–9B in Q4 fit, but run slowly.
 - Each evaluation run saves hardware, model, quantization and Ollama version in its header, so latencies from different machines are never compared with each other.
-- If the measurements show that a model bigger than the laptop can handle is needed, the next step is a larger VPS or a GPU server; thanks to the portability above, only the URL changes.
+- If the measurements show that a model bigger than the laptop can handle is needed, the next step is a larger VPS or a GPU server. Thanks to Ollama's portability, changing the URL is enough.
