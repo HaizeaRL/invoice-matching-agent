@@ -1,7 +1,6 @@
 import pytest
-import yaml
 from db.init_db import create_database, connect_to_database
-from config import paths
+from config import paths, load_config
 
 @pytest.fixture
 def conn(tmp_path):                      # new path for each est
@@ -13,5 +12,4 @@ def conn(tmp_path):                      # new path for each est
     
 @pytest.fixture
 def config():
-    with open(paths["project_path"] / "config.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)            # clear database connection
+    return load_config(paths["config_path"])

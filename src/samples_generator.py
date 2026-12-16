@@ -7,10 +7,9 @@ import hashlib
 from datetime import date, timedelta
 from collections import defaultdict,Counter
 from decimal import Decimal
-import yaml
 from faker import Faker
 from db.init_db import create_database, connect_to_database
-from config import paths, setup_logging
+from config import paths, setup_logging, load_config
 
 
 # load logger
@@ -424,21 +423,13 @@ if __name__ == "__main__":
 
     logger.info("INIT")
     start_time = time.perf_counter()
-    with open(paths["project_path"] / "config.yaml", encoding="utf-8") as stream:
+    y = load_config(paths["config_path"])
 
-        try:
-            # open yaml
-            y = yaml.safe_load(stream)
+    # paths of this dataset (one folder per dataset)
+    dataset_paths = build_dataset_paths(paths, get_dataset_name(y))
 
-            # paths of this dataset (one folder per dataset)
-            dataset_paths = build_dataset_paths(paths, get_dataset_name(y))
+    # create generator
+    run_generator(y, dataset_paths)
 
-            # create generator
-            run_generator(y, dataset_paths)
-
-            end_time = time.perf_counter()
-            logger.info("EXECUTION TIME: %.2f seconds. END.", (end_time - start_time))
-
-        except yaml.YAMLError:
-            logger.exception("Invalid config.yaml")
-            raise
+    end_time = time.perf_counter()
+    logger.info("EXECUTION TIME: %.2f seconds. END.", (end_time - start_time))

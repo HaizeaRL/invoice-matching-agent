@@ -39,3 +39,9 @@ invoices:
     sku_desc: 1
     desc: 1
   max_reception_delay_days: 7
+
+agent:
+  max_turns: 10
+  model: qwen3.5:4b
+  base_url: http://localhost:11434
+  think: false

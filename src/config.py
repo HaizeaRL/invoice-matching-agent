@@ -1,8 +1,10 @@
 import logging
+import yaml
 from pathlib import Path
 
 # set schema file and db file paths
 PROJECT_PATH = Path(__file__).resolve().parents[1]
+CONFIG_PATH = PROJECT_PATH / "config.yaml"
 SCHEMA_PATH = PROJECT_PATH / "src" / "db" / "schema.sql"
 DATA_PATH = PROJECT_PATH / "data"
 DATABASE_PATH = DATA_PATH / "database.db"
@@ -11,7 +13,8 @@ paths = {
         "project_path": PROJECT_PATH,
         "schema_path": SCHEMA_PATH,
         "data_path": DATA_PATH,
-        "database_path": DATABASE_PATH
+        "database_path": DATABASE_PATH,
+        "config_path": CONFIG_PATH
     }
 
 def setup_logging(project_path, level=logging.INFO):
@@ -34,3 +37,24 @@ def setup_logging(project_path, level=logging.INFO):
 
         logger.addHandler(file_handler)
         logger.addHandler(stream_handler)
+
+def load_config(config_path):
+
+    # Logger loading
+    logger = logging.getLogger(__name__)
+
+    try:
+        with open(config_path, encoding="utf-8") as stream:
+
+            # Load YAML
+            y = yaml.safe_load(stream)
+            return y
+
+    except yaml.YAMLError:
+        logger.exception("Invalid config.yaml")
+        raise
+
+    except OSError:
+        logger.exception("Error opening config.yaml")
+        raise
+            
