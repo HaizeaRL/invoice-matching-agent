@@ -18,8 +18,8 @@ This gap between simple data and non-trivial matching is what makes this use cas
 ## Key Features
 
 - **Reproducible**: the synthetic dataset is generated with a fixed seed and a fixed reference date; the same configuration always produces the same invoices, database and ground truth.
-- **Adjustable difficulty**: controlled from a single YAML configuration along two dimensions — structural complexity (from 1-to-1 invoice-per-order to multi-invoice scenarios) and noise level (invoice variants that omit the PO reference, abbreviate product descriptions or change the recipient format, plus orders and invoices designed to not match, to test rejection).
-- **Measurable**: two core metrics — matching accuracy (correct invoice-to-PO pairing) and consolidation accuracy (correct line-level aggregation) — evaluated at each difficulty level, with the harness designed to identify which tools contribute and which adjustments are needed.
+- **Adjustable difficulty**: controlled from a single YAML configuration. Currently implemented: noise through invoice variants that omit the PO reference, abbreviate product descriptions or change the recipient format. Planned: structural complexity (multi-invoice scenarios) and non-matching cases to test rejection.
+- **Measurable by design**: every generated invoice comes with its expected match in the ground truth. Two core metrics are planned — matching accuracy (correct invoice-to-PO pairing) and consolidation accuracy (correct line-level aggregation) — to be evaluated at each difficulty level.
 - **Testable**: schema constraints validated individually (each failing test breaks exactly one constraint), dataset reproducibility verified automatically, and a ground truth generated alongside the data so results can be checked end to end.
 
 ## Synthetic Data
@@ -60,7 +60,7 @@ All input data is created by [`config.yaml`](config.yaml) and the [`samples_gene
 
 The YAML configuration is organized in three sections:
 
-- **`samples`**: general parameters — seed, reference date, number of orders, line range per order and available quantity lots. The fixed seed and reference date guarantee reproducibility across runs.
+- **`samples`**: general parameters — dataset name, seed, reference date, number of orders, line range per order and available quantity lots. The fixed seed and reference date guarantee reproducibility across runs.
 - **`products`**: product catalogue — two product families (`SCR-L` and `SCR-D`), each with a description reference (length, diameter) and a size-to-price mapping.
 - **`invoices`**: controls how each invoice is generated, explained below.
 
@@ -84,13 +84,15 @@ invoices:
 
 The `variants_enabled` flag controls the generation mode. For each invoice, the generator:
 
-1. Picks a purchase order and its lines from the database
+1. Picks a purchase order and its lines
 2. If `variants_enabled` is `false` → uses the standard format (PO reference, SKU + description, name + NIF)
 3. If `variants_enabled` is `true` → randomly selects a combination of variants based on the weights:
    - Include or omit the PO reference (controlled by `p_po_number`)
    - Show the subsidiary as `name`, `nif` or `both` (controlled by `subsidiary_format` weights)
    - Show products as `sku_desc` or `desc` only (controlled by `product_format` weights)
 4. Renders the invoice as a markdown file and stores the chosen variants in the ground truth
+
+Variants use a separate random generator, so enabling them does not change the orders, line order or reception dates: both modes are directly comparable.
 
 #### `variants_enabled: false` (standard)
 
@@ -168,56 +170,108 @@ While another invoice might omit the PO reference entirely and show only the NIF
 
 Since the project is evolutionary, evaluation starts with the standard dataset, then moves to variants, and later to multi-invoice scenarios (1-N) as complexity grows.
 
-Each execution generates:
+#### Output
 
-- **`data/invoices/`**: invoice files in markdown.
-- **`data/database.db`**: SQLite database with all input tables populated.
-- **`data/eval/ground_truth.json`**: expected matches and variant metadata, kept outside the invoices folder so the agent never sees it.
+Each dataset is written to its own folder, `data/<dataset_name>_<mode>/`, where `dataset_name` comes from the YAML and `mode` is `standard` or `variants` depending on the flag. Both modes can coexist without overwriting each other:
+
+- **`database.db`**: SQLite database with all input tables populated.
+- **`invoices/`**: invoice files in markdown.
+- **`eval/ground_truth.json`**: expected matches and variant metadata, kept outside the invoices folder so the agent never sees it.
 
 The variant distribution is logged at the end of each run, giving a quick overview of how the generated dataset is balanced.
 
 > **Note:** all data is synthetic, generated with Faker (`es_ES` locale). No real companies, people or documents are used.
 
-### Reproduce the Dataset
+## Setup
+
+**Requirements:** Python 3.13 (pinned in `.python-version`).
+
+> Python 3.12+ is required: the code uses f-strings with nested double quotes (PEP 701), which raise `SyntaxError` on 3.11 and earlier. The project is pinned to 3.13, the version the lock file was validated on.
+
+### Create the environment
+
+**Windows (PowerShell):**
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install -r requirements-dev.lock.txt
+.venv\Scripts\python.exe -m pytest
+```
+
+> Do not use the global Python. Call `.venv\Scripts\python.exe` directly to avoid ExecutionPolicy issues with `Activate.ps1`.
+
+**Linux:**
 
 ```bash
-pip install -r requirements-dev.txt
-python src/samples_generator.py
-python -m pytest
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements-dev.lock.txt
+.venv/bin/python -m pytest
+```
+
+### Dependency files
+
+| File | Contents | Edited by hand |
+|---|---|---|
+| `requirements.txt` | Runtime dependencies (unpinned) | Yes |
+| `requirements-dev.txt` | Runtime + development tools (`pytest`) | Yes |
+| `requirements-dev.lock.txt` | Exact versions of the validated development environment | No, generated |
+
+To reproduce the exact environment, always install from the `.lock.txt` file.
+
+### Adding or updating a dependency
+
+1. Add it to `requirements.txt` or `requirements-dev.txt`.
+2. Create a clean venv and install from `requirements-dev.txt`.
+3. Run the tests: all must pass.
+4. Regenerate the lock:
+   ```powershell
+   .venv\Scripts\python.exe -m pip freeze > requirements-dev.lock.txt
+   ```
+5. Commit the `.txt` and `.lock.txt` files together.
+
+> The lock file was generated on Windows. Packages with platform-specific binaries may resolve differently on Linux: run the tests there before deploying.
+
+## Reproduce the Dataset
+
+With the environment created (see [Setup](#setup)):
+
+```powershell
+.venv\Scripts\python.exe src/samples_generator.py
+.venv\Scripts\python.exe -m pytest
 ```
 
 The dataset is covered by reproducibility and schema constraint tests.
 
 ## Project Structure
 
-The project is organized into the following main directories and files:
-
-- **src/**: Contains the main Python scripts.
+- **src/**: Main Python scripts.
   - `config.py`: Project paths and logging setup.
   - `samples_generator.py`: Generates the synthetic dataset (database, invoice files and ground truth).
   - **db/**:
     - `schema.sql`: Database schema (tables and constraints).
     - `init_db.py`: Creates the database from the schema; a partially created database is removed if the schema fails.
-
 - **tests/**: Automated tests (pytest).
   - `conftest.py`: Shared fixtures (temporary database, configuration).
   - `test_schema.py`: Database constraint tests.
   - `test_generator.py`: Dataset reproducibility tests.
-
-- **config.yaml**: Generator configuration (seed, reference date, dataset size, catalogue and invoice variants).
-- **data/**: Local data generated by the project (not versioned).
-  - `database.db`: SQLite database.
-  - **invoices/**: Generated invoices in markdown.
-  - **eval/**: `ground_truth.json` with the expected results.
+- **docs/adr/**: Architecture Decision Records.
+  - [`0001-llm-runtime-and-model.md`](docs/adr/0001-llm-runtime-and-model.md): Choice of local LLM runtime and model.
+  - [`0002-agent-loop-and-tools.md`](docs/adr/0002-agent-loop-and-tools.md): Agent loop design and tool set.
+- **data/**: Generated datasets, one folder per dataset (not versioned).
 - **logs/**: Execution logs (not versioned).
+- **config.yaml**: Generator configuration (seed, reference date, dataset size, catalogue and invoice variants).
 - **pyproject.toml**: pytest configuration.
-- **requirements-dev.txt**: List of Python dependencies for the project.
+- **.python-version**: Pinned Python version.
+- **requirements.txt**, **requirements-dev.txt**, **requirements-dev.lock.txt**: Dependencies (see [Dependency files](#dependency-files)).
 
 ## Roadmap
 
 - [x] Database schema and initialization
 - [x] Synthetic data generator with ground truth
 - [x] Schema and reproducibility tests
+- [x] Pinned, reproducible environment (Python version + lock file)
 - [ ] Generator mode with several invoices per order (1-N)
 - [ ] Evaluation harness and metrics (matching and consolidation)
 - [ ] Baseline (non-LLM)
