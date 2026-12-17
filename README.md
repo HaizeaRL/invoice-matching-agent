@@ -233,6 +233,8 @@ To reproduce the exact environment, always install from the `.lock.txt` file.
 
 > The lock file was generated on Windows. Packages with platform-specific binaries may resolve differently on Linux: run the tests there before deploying.
 
+> Faker is pinned in the lock file because different versions can generate different data from the same seed. The reproducibility test guards any upgrade: if a new version changes the dataset, the test fails.
+
 ## Reproduce the Dataset
 
 With the environment created (see [Setup](#setup)):
