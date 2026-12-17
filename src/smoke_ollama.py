@@ -1,12 +1,15 @@
 import ollama
 import yaml
-from config import paths
+from config import paths, setup_logging, load_config
+from llm.model_setup import ensure_model
 
-
-# main
 if __name__ == "__main__":
+    setup_logging(paths["project_path"])
+    y = load_config(paths["config_path"])
+    info = ensure_model(y["agent"])
+    print(info)
 
-    # Load YAML configuration
+    '''# Load YAML configuration
     try:
         with open(
             paths["project_path"] / "config.yaml",
@@ -55,4 +58,4 @@ if __name__ == "__main__":
         print(f"Ollama API error: {exc}")
 
     except (ConnectionError, OSError) as exc:
-        print(f"Connection error: {exc}")
+        print(f"Connection error: {exc}")'''

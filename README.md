@@ -184,9 +184,11 @@ The variant distribution is logged at the end of each run, giving a quick overvi
 
 ## Setup
 
-**Requirements:** Python 3.13 (pinned in `.python-version`).
+### Prerequisites
 
-> Python 3.12+ is required: the code uses f-strings with nested double quotes (PEP 701), which raise `SyntaxError` on 3.11 and earlier. The project is pinned to 3.13, the version the lock file was validated on.
+- **Python 3.13** (pinned in `.python-version`).
+  > Python 3.12+ is required: the code uses f-strings with nested double quotes (PEP 701), which raise `SyntaxError` on 3.11 and earlier. The project is pinned to 3.13, the version the lock file was validated on.
+- **[Ollama](https://ollama.com/download)** installed and running. It is system software, not a Python dependency, so it is not installed with `pip`. By default it listens on `http://localhost:11434` (`agent.base_url` in `config.yaml`).
 
 ### Create the environment
 
@@ -199,7 +201,7 @@ py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m pytest
 ```
 
-> Do not use the global Python. Call `.venv\Scripts\python.exe` directly to avoid ExecutionPolicy issues with `Activate.ps1`.
+> Do not use the global Python. Call `.venv\Scripts\python.exe` directly to avoid ExecutionPolicy issues with `Activate.ps1`. Without the `py` launcher (e.g. a conda installation), create the venv with the path to a Python 3.13 interpreter: `<path-to-python3.13> -m venv .venv`.
 
 **Linux:**
 
@@ -209,6 +211,18 @@ python3.13 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.lock.txt
 .venv/bin/python -m pytest
 ```
+
+### LLM model
+
+The model (`agent.model` in `config.yaml`, currently `qwen3.5:4b`) does not need to be downloaded by hand. `ensure_model()` in [`src/llm/model_setup.py`](src/llm/model_setup.py) is meant to run before any evaluation and:
+
+1. Checks that Ollama is reachable, and stops with a clear message if it is not (no retries).
+2. Pulls the model if it is not available locally (~3.3 GB, first run only), logging the progress.
+3. Verifies the model digest against the one pinned in `config.yaml` (`agent.model_digest`), and stops if it does not match.
+
+> A model tag can point to new weights over time. Pinning and checking the digest guarantees that every run, on any machine, evaluates exactly the same model. The model name and digest are returned so they can be recorded with the results.
+
+> The evaluation harness that calls `ensure_model()` automatically is in progress (see [Roadmap](#roadmap)).
 
 ### Dependency files
 
@@ -231,7 +245,7 @@ To reproduce the exact environment, always install from the `.lock.txt` file.
    ```
 5. Commit the `.txt` and `.lock.txt` files together.
 
-> The lock file was generated on Windows. Packages with platform-specific binaries may resolve differently on Linux: run the tests there before deploying.
+> The lock file was generated on Windows and validated on a second Windows machine. Packages with platform-specific binaries may resolve differently on Linux: run the tests there before deploying.
 
 > Faker is pinned in the lock file because different versions can generate different data from the same seed. The reproducibility test guards any upgrade: if a new version changes the dataset, the test fails.
 
@@ -254,6 +268,8 @@ The dataset is covered by reproducibility and schema constraint tests.
   - **db/**:
     - `schema.sql`: Database schema (tables and constraints).
     - `init_db.py`: Creates the database from the schema; a partially created database is removed if the schema fails.
+  - **llm/**:
+    - `model_setup.py`: Checks that Ollama is reachable, pulls the model if missing and verifies its pinned digest.
 - **tests/**: Automated tests (pytest).
   - `conftest.py`: Shared fixtures (temporary database, configuration).
   - `test_schema.py`: Database constraint tests.
@@ -263,7 +279,7 @@ The dataset is covered by reproducibility and schema constraint tests.
   - [`0002-agent-loop-and-tools.md`](docs/adr/0002-agent-loop-and-tools.md): Agent loop design and tool set.
 - **data/**: Generated datasets, one folder per dataset (not versioned).
 - **logs/**: Execution logs (not versioned).
-- **config.yaml**: Generator configuration (seed, reference date, dataset size, catalogue and invoice variants).
+- **config.yaml**: Generator and agent configuration.
 - **pyproject.toml**: pytest configuration.
 - **.python-version**: Pinned Python version.
 - **requirements.txt**, **requirements-dev.txt**, **requirements-dev.lock.txt**: Dependencies (see [Dependency files](#dependency-files)).

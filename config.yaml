@@ -43,5 +43,6 @@ invoices:
 agent:
   max_turns: 10
   model: qwen3.5:4b
+  model_digest: d8b0f5e9760c
   base_url: http://localhost:11434
   think: false
