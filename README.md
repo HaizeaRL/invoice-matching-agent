@@ -270,6 +270,7 @@ The dataset is covered by reproducibility and schema constraint tests.
     - `init_db.py`: Creates the database from the schema; a partially created database is removed if the schema fails.
   - **llm/**:
     - `model_setup.py`: Checks that Ollama is reachable, pulls the model if missing and verifies its pinned digest.
+    - `smoke_tool_call.py`: Smoke test of Ollama tool calling.
 - **tests/**: Automated tests (pytest).
   - `conftest.py`: Shared fixtures (temporary database, configuration).
   - `test_schema.py`: Database constraint tests.
@@ -283,6 +284,17 @@ The dataset is covered by reproducibility and schema constraint tests.
 - **pyproject.toml**: pytest configuration.
 - **.python-version**: Pinned Python version.
 - **requirements.txt**, **requirements-dev.txt**, **requirements-dev.lock.txt**: Dependencies (see [Dependency files](#dependency-files)).
+
+
+## Test tool calling 
+
+With the environment created (see [Setup](#setup)):
+
+```powershell
+$env:PYTHONPATH = "src"
+.venv\Scripts\python.exe -m llm.smoke_tool_call
+```
+
 
 ## Roadmap
 
