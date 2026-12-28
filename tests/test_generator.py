@@ -5,6 +5,7 @@ import json
 from config import paths
 from db.init_db import connect_to_database
 from samples_generator import run_generator, get_dataset_name, build_dataset_paths
+from pathlib import Path
 
 
 # --- helpers: paths constructor ---
@@ -161,3 +162,23 @@ def test_variants_flag_content(tmp_path, config):
     # same seed: same orders and lines in both modes (separate rng for variants)
     assert get_table_rows(std, "purchase_order") == get_table_rows(var, "purchase_order")
     assert get_table_rows(std, "order_line") == get_table_rows(var, "order_line")
+
+# INVOICE NUMBERS TEST (no leakage: INV number does not reveal the order)
+@pytest.mark.parametrize("variants_enabled", [False, True])
+def test_invoice_numbers_do_not_follow_orders(tmp_path, config, variants_enabled):
+
+    # config with the corresponding parameterized value
+    y = copy.deepcopy(config)
+    y["invoices"]["variants_enabled"] = variants_enabled
+
+    gt = load_gt(run_in(tmp_path, y))
+
+    # same position in both lists = same invoice
+    numbers = [int(Path(inv["file_path"]).stem.split("-")[-1]) for inv in gt["invoices"]]
+    order_ids = [inv["expected"]["order_id"] for inv in gt["invoices"]]
+
+    # unique and complete: 1..n_orders
+    assert sorted(numbers) == list(range(1, y["samples"]["n_orders"] + 1))
+
+    # shuffled: numbers do not follow the orders
+    assert numbers != order_ids

@@ -94,12 +94,14 @@ The `variants_enabled` flag controls the generation mode. For each invoice, the 
 
 Variants use a separate random generator, so enabling them does not change the orders, line order or reception dates: both modes are directly comparable.
 
+Invoice numbers are shuffled with their own random generator, so they do not follow the order numbers. Otherwise, the agent could find the right order by comparing the two numbers instead of reading the invoice (data leakage).
+
 #### `variants_enabled: false` (standard)
 
 All invoices follow the same complete format — PO reference, SKU + description, subsidiary with name and NIF:
 
 ```markdown
-# INVOICE INV-2026-00001
+# INVOICE INV-2026-00035
 
 ---
 
@@ -122,10 +124,10 @@ All invoices follow the same complete format — PO reference, SKU + description
 
 #### `variants_enabled: true` (variants)
 
-Each invoice gets a different combination. The same order `INV-2026-00001` might now show only the subsidiary name and description without SKU:
+Each invoice gets a different combination. The same invoice, `INV-2026-00035`, might now show only the subsidiary name and the product description without the SKU:
 
 ```markdown
-# INVOICE INV-2026-00001
+# INVOICE INV-2026-00035
 
 ---
 
@@ -149,7 +151,7 @@ Each invoice gets a different combination. The same order `INV-2026-00001` might
 While another invoice might omit the PO reference entirely and show only the NIF, keeping the SKU:
 
 ```markdown
-# INVOICE INV-2026-00003
+# INVOICE INV-2026-00025
 
 ---
 
@@ -258,7 +260,7 @@ With the environment created (see [Setup](#setup)):
 .venv\Scripts\python.exe -m pytest
 ```
 
-The dataset is covered by reproducibility and schema constraint tests.
+The dataset is covered by reproducibility, invoice numbering and schema constraint tests.
 
 ## Project Structure
 
@@ -268,13 +270,15 @@ The dataset is covered by reproducibility and schema constraint tests.
   - **db/**:
     - `schema.sql`: Database schema (tables and constraints).
     - `init_db.py`: Creates the database from the schema; a partially created database is removed if the schema fails.
+  - **agent/**:
+    - `tools.py`: Tools the agent can call.
   - **llm/**:
     - `model_setup.py`: Checks that Ollama is reachable, pulls the model if missing and verifies its pinned digest.
     - `smoke_tool_call.py`: Smoke test of Ollama tool calling.
 - **tests/**: Automated tests (pytest).
   - `conftest.py`: Shared fixtures (temporary database, configuration).
   - `test_schema.py`: Database constraint tests.
-  - `test_generator.py`: Dataset reproducibility tests.
+  - `test_generator.py`: Dataset tests (reproducibility, output location, variants flag and invoice numbering).
 - **docs/adr/**: Architecture Decision Records.
   - [`0001-llm-runtime-and-model.md`](docs/adr/0001-llm-runtime-and-model.md): Choice of local LLM runtime and model.
   - [`0002-agent-loop-and-tools.md`](docs/adr/0002-agent-loop-and-tools.md): Agent loop design and tool set.

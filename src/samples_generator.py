@@ -173,7 +173,7 @@ def get_po_visibility(y, rv):
     return show_po
 
 
-def build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id, ref_date):
+def build_invoice_data(fake, y, r, rv, number, order, subs_by_id, lines_by_order_id, ref_date):
     order_id, po_number, subsidiary_id, provider, order_date = order
 
     # invoice date between order date and fixed reference date
@@ -181,7 +181,7 @@ def build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id
     invoice_date = fake.date_between(start_date=start_date, end_date=ref_date)
 
     # create invoice number
-    invoice_number = f"INV-{invoice_date.year}-{idx:05d}"
+    invoice_number = f"INV-{invoice_date.year}-{number:05d}"
 
     # get destination data (text + format)
     destination, recipient_format = get_invoice_destination(y, rv, subs_by_id, subsidiary_id)
@@ -378,10 +378,15 @@ def run_generator(y, paths):
         for order_id, line_no, product_id, quantity, unit_price in orders_lines:
             lines_by_order_id[order_id].append((line_no, product_id, prods_by_sku[product_id], quantity, unit_price))
 
+        # shuffled invoice numbers, so INV-n does not reveal PO-n
+        rn = random.Random(f"{y['samples']['seed']}-invoice-number")
+        numbers = list(range(1, len(purchase_orders) + 1))
+        rn.shuffle(numbers)
+
         # build invoice data
         invoices = []
-        for idx, order in enumerate(purchase_orders, start=1):
-            invoices.append(build_invoice_data(fake, y, r, rv, idx, order, subs_by_id, lines_by_order_id, ref_date))
+        for number, order in zip(numbers, purchase_orders):
+            invoices.append(build_invoice_data(fake, y, r, rv, number, order, subs_by_id, lines_by_order_id, ref_date))
 
         # create invoice files (adds file_path and file_hash to each invoice)
         create_invoice_files(paths["data_path"], invoices)
