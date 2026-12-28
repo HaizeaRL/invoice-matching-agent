@@ -272,6 +272,7 @@ The dataset is covered by reproducibility, invoice numbering and schema constrai
     - `init_db.py`: Creates the database from the schema; a partially created database is removed if the schema fails.
   - **agent/**:
     - `tools.py`: Tools the agent can call.
+    - `tool_call.py`: Agent loop. Runs the model and its tools for each invoice and writes a JSONL trace.
   - **llm/**:
     - `model_setup.py`: Checks that Ollama is reachable, pulls the model if missing and verifies its pinned digest.
     - `smoke_tool_call.py`: Smoke test of Ollama tool calling.
@@ -298,6 +299,17 @@ With the environment created (see [Setup](#setup)):
 $env:PYTHONPATH = "src"
 .venv\Scripts\python.exe -m llm.smoke_tool_call
 ```
+
+## Run the agent
+
+With the environment created (see [Setup](#setup)), Ollama running and the dataset generated (see [Reproduce the Dataset](#reproduce-the-dataset)):
+
+```powershell
+$env:PYTHONPATH = "src"
+.venv\Scripts\python.exe -m agent.tool_call
+```
+
+It currently processes the first 3 invoices of the dataset selected in `config.yaml`. Each run works on a copy of the database (`run.db`), so the original is never modified, and writes a trace to `logs/trace_<date>_<time>.jsonl` with the run configuration, every model call and every tool call.
 
 
 ## Roadmap
