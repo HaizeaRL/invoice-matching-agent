@@ -46,3 +46,7 @@ agent:
   model_digest: d8b0f5e9760c
   base_url: http://localhost:11434
   think: false
+  options:
+    temperature: 0
+    seed: 42
+

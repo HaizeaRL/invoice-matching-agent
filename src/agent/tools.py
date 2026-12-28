@@ -574,3 +574,11 @@ def register_decision(conn, invoice_id, status, subsidiary_id=None,
             "details": str(e)
         }
 
+# name the model uses -> function to run
+TOOL_FUNCTIONS = {
+    "get_orders": get_orders,
+    "find_subsidiary": find_subsidiary,
+    "get_order_lines": get_order_lines,
+    "register_decision": register_decision,
+}
+
